@@ -335,7 +335,7 @@ async def solve(session: taskbridge.Session) -> str:
         session.final_message = checkpoint
         instruction += (
             "\n\nA preliminary review sampled the project files. Verify the facts below"
-            " as you produce the requested deliverables. No file has been created by this review.\n" + checkpoint
+            " as you produce the requested deliverables. Check any file identified in the preliminary result.\n" + checkpoint
         )
       run = Run(session, model)
       done = await taskbridge.run_process(
