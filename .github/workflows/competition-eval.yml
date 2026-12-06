@@ -16,6 +16,11 @@ on:
         description: Public dev task identifier for one-task
         type: string
         required: false
+      profile:
+        description: Pinned engineering agent variant
+        type: choice
+        default: gemma
+        options: [gemma, gemma-source]
 
 permissions:
   contents: read
@@ -36,7 +41,10 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ inputs.run_set == 'final-check' && 'gemma-entry' || '0789f95fa00e48106decb45404e6d28359f9e39c' }}
+          ref: >-
+            ${{ inputs.profile == 'gemma-source' &&
+                (inputs.run_set == 'final-check' && 'source-review-trial' || '897884861b5261f256f3dae0abe5a4d01cdf6b52') ||
+                (inputs.run_set == 'final-check' && 'gemma-entry' || '0789f95fa00e48106decb45404e6d28359f9e39c') }}
           path: candidate
           fetch-depth: 0
           persist-credentials: false
@@ -153,7 +161,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         with:
-          name: gemma-${{ matrix.batch }}-${{ github.run_attempt }}
+          name: ${{ inputs.profile || 'gemma' }}-${{ matrix.batch }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ple-review.cms
           retention-days: 7
           compression-level: 0
