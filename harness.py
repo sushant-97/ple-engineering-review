@@ -44,6 +44,8 @@ from typing import Any
 
 import taskbridge
 
+from source_review import preliminary_answer
+
 HERE = pathlib.Path(__file__).resolve().parent
 # npm ci, from package-lock.json
 PI = shutil.which("pi") or str(HERE / "node_modules" / ".bin" / "pi")
@@ -327,6 +329,14 @@ async def solve(session: taskbridge.Session) -> str:
           "--append-system-prompt",
           NOTE.format(workdir=session.workdir) + (MCP_HINT if servers else ""),
       ]
+      checkpoint = await preliminary_answer(session)
+      instruction = session.instruction
+      if checkpoint:
+        session.final_message = checkpoint
+        instruction += (
+            "\n\nA preliminary review sampled the project files. Verify the facts below"
+            " as you produce the requested deliverables. No file has been created by this review.\n" + checkpoint
+        )
       run = Run(session, model)
       done = await taskbridge.run_process(
           argv,
@@ -334,11 +344,11 @@ async def solve(session: taskbridge.Session) -> str:
           env=env,
           cwd=str(work),
           on_line=run.on_line,
-          stdin=session.instruction.encode(),
+          stdin=instruction.encode(),
           stop_before_sec=STOP_BEFORE_SEC,
           log_prefix="pi: ",
       )
-  if not run.replies:
+  if not run.replies and not checkpoint:
     raise RuntimeError(
         f"pi exited with {done.code} before the model answered:"
         f" {done.stderr[-2000:]}"
