@@ -20,7 +20,7 @@ on:
         description: Pinned engineering agent variant
         type: choice
         default: gemma
-        options: [gemma, gemma-source]
+        options: [gemma, gemma-source, gemma-file-first]
 
 permissions:
   contents: read
@@ -39,12 +39,27 @@ jobs:
         with:
           path: driver
           persist-credentials: false
+      - name: Choose an approved candidate
+        id: target
+        env:
+          PROFILE: ${{ inputs.profile || 'gemma' }}
+          RUN_SET: ${{ inputs.run_set }}
+        run: |
+          python - <<'PY'
+          import os
+          candidates = {
+              "gemma": ("0789f95fa00e48106decb45404e6d28359f9e39c", "gemma-entry"),
+              "gemma-source": ("897884861b5261f256f3dae0abe5a4d01cdf6b52", "source-review-trial"),
+              "gemma-file-first": ("9eff436bb0ea779779e68334814e1c3850ddd994", "file-first-trial"),
+          }
+          source, entry_branch = candidates[os.environ["PROFILE"]]
+          ref = entry_branch if os.environ["RUN_SET"] == "final-check" else source
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"ref={ref}", file=output)
+          PY
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: >-
-            ${{ inputs.profile == 'gemma-source' &&
-                (inputs.run_set == 'final-check' && 'source-review-trial' || '897884861b5261f256f3dae0abe5a4d01cdf6b52') ||
-                (inputs.run_set == 'final-check' && 'gemma-entry' || '0789f95fa00e48106decb45404e6d28359f9e39c') }}
+          ref: ${{ steps.target.outputs.ref }}
           path: candidate
           fetch-depth: 0
           persist-credentials: false
