@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+  "created": "2026-12-06T16:51:55Z",
+  "harness": {
+    "name": "engineering-review",
+    "model_api": "google-cloud/gemma-4-26b",
+    "tree": "fb47260981fe92a2719d8fa14f61de3172707b29c8dbac0a1c53109e74fb984b",
+    "files": {
+      ".gitignore": "100644 c39cb61f7f462c670a017780b3418b62b62db69b",
+      "LICENSE": "100644 261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64",
+      "README.md": "100644 21d7793878c1164173b9b7c3d23c93bde24c406c",
+      "harness.py": "100644 02744828ec31ae55de91bdae116fd05ff38204a7",
+      "package-lock.json": "100644 5dba6d2880e4966fca650af70db1c7345d14d20b",
+      "package.json": "100644 701346d5e2e0f3fe4eee265d535319c0b8f634c5",
+      "requirements.txt": "100644 7bc03d775075fc452cc88d8aa6292087dd8eec65",
+      "serve.py": "100644 a0b209c2c38dc8204a48d1eb9e48b123f646707f",
+      "submission.yaml": "100644 f55e5dbe1b51185d5beb7f7f264d8045d9d5568d",
+      "task-tools.ts": "100644 f0f8e7043d3d4c56e8c473b6af0686145706811b",
+      "taskbridge.py": "100644 26cc3d6cf8dbcaed859731ce9a6881f4ca8bfe40"
+    },
+    "commit": "0789f95fa00e48106decb45404e6d28359f9e39c",
+    "dirty": false
+  },
+  "tasks": {
+    "seismic-diaphragm-shear": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "run": "seismic-diaphragm-shear",
+      "trial": "seismic-diaphragm-shear__mbbowFX",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "fb47260981fe92a2719d8fa14f61de3172707b29c8dbac0a1c53109e74fb984b",
+      "files": {},
+      "final_message": "0caf518a848a254482f166a082fd5066143c1718",
+      "deleted": [],
+      "skipped": []
+    },
+    "engineers-estimate-check": {
+      "run": "engineers-estimate-check",
+      "trial": "engineers-estimate-check__xaFKBMB",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "fb47260981fe92a2719d8fa14f61de3172707b29c8dbac0a1c53109e74fb984b",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/estimate_dump.csv": "486f32008edaa9138f92b70776dbbcf236504481"
+      },
+      "final_message": "0caf518a848a254482f166a082fd5066143c1718",
+      "deleted": [],
+      "skipped": []
+    }
+  }
+}
