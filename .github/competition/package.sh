@@ -3,8 +3,7 @@ set -euo pipefail
 umask 077
 root="$RUNNER_TEMP/review-package"
 test -f "$root/measurements.json"
-if [[ -d candidate/artifacts ]]; then
-  cp -a candidate/artifacts "$root/artifacts"
+if [[ -d "$root/artifacts" ]]; then
   # Optional trajectories can reproduce task inputs; the underlying files are never published.
   find "$root/artifacts" -mindepth 2 -maxdepth 2 -name trajectory.json -type f -delete
 fi

@@ -11,7 +11,11 @@ on:
         description: Development tasks or final submission check
         type: choice
         default: pilots
-        options: [pilots, pilot, rubric-pilot, full, structural, civil, electrical, mechanical, final-check]
+        options: [pilots, pilot, rubric-pilot, full, structural, civil, electrical, mechanical, one-task, final-check]
+      task:
+        description: Public dev task identifier for one-task
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -32,7 +36,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: gemma-entry
+          ref: ${{ inputs.run_set == 'final-check' && 'gemma-entry' || '0789f95fa00e48106decb45404e6d28359f9e39c' }}
           path: candidate
           fetch-depth: 0
           persist-credentials: false
@@ -48,20 +52,27 @@ jobs:
       - name: Record the exact harness revision and select tasks
         id: selection
         env:
-          RUN_SET: ${{ inputs.run_set || 'pilots' }}
+          RUN_SET: ${{ inputs.run_set || 'qualify' }}
+          TASK: ${{ inputs.task }}
         run: |
           echo "candidate_sha=$(git -C candidate rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           python - <<'PY'
-          import json, os
+          import json, os, pathlib, re
           groups = ["structural", "civil", "electrical", "mechanical"]
           pilots = ["pilot", "rubric-pilot"]
           selected = os.environ["RUN_SET"]
           if selected == "pilots":
               batches = pilots
           elif selected == "full":
-              batches = groups
-          elif selected == "final-check":
+              batches = ["civil-a", "electrical-a", "mechanical-a", "structural",
+                         "civil-b", "electrical-b", "mechanical-b"]
+          elif selected in ("qualify", "final-check"):
               batches = []
+          elif selected == "one-task":
+              catalog = pathlib.Path("kit/eval/dev_set.yaml").read_text()
+              if os.environ["TASK"] not in re.findall(r"^- id: ([a-z0-9-]+)$", catalog, re.M):
+                  raise ValueError("Choose an identifier in the official dev set.")
+              batches = ["task-" + os.environ["TASK"]]
           elif selected in groups + pilots:
               batches = [selected]
           else:
@@ -75,7 +86,7 @@ jobs:
       - name: Check the candidate with the real Gemma endpoint
         working-directory: kit
         env:
-          RUN_SET: ${{ inputs.run_set || 'pilots' }}
+          RUN_SET: ${{ inputs.run_set || 'qualify' }}
         run: |
           uv run python -m kit check ../candidate --env-file "$RUNNER_TEMP/ple-gemma/local.env" \
             --work "$RUNNER_TEMP/ple-check" || check_status=$?
@@ -96,7 +107,7 @@ jobs:
     if: needs.qualify.outputs.evaluate == 'true'
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 5
       matrix:
         batch: ${{ fromJSON(needs.qualify.outputs.batches) }}
     runs-on: ubuntu-24.04
