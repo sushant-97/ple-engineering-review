@@ -1,0 +1,97 @@
+name: Verify engineering harness
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'artifacts/**'
+      - 'media/**'
+      - '**.md'
+  workflow_dispatch:
+    inputs:
+      replay:
+        description: Replay the published structural baseline with the official verifier
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: entry
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: google-research/ple
+          ref: 5cf736f8b6e6f28eea71cae52de0c3bedaa88fa2
+          path: kit
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          enable-cache: false
+      - name: Validate the entry and build its Docker image
+        working-directory: kit
+        run: |
+          uv run python -m kit validate ../entry
+          uv run python -m kit build ../entry
+
+  replay:
+    if: github.event_name == 'workflow_dispatch' && inputs.replay && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: google-research/ple
+          ref: 5cf736f8b6e6f28eea71cae52de0c3bedaa88fa2
+          path: kit
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: physical-engineerings-last-exam/submission-template
+          ref: 22c26a93a9e4974b16e4351faab0e860ff9fb24f
+          path: published-entry
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          enable-cache: false
+      - name: Install the official runner dependency
+        run: uv tool install 'harbor==0.20.0' --with websockets
+      - name: Regrade the reference files on one checks-only task
+        working-directory: kit
+        env:
+          HF_TOKEN: ${{ secrets.PLE_HF_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$HF_TOKEN" ]]; then
+            echo "::error::Configure the dataset-scoped PLE_HF_TOKEN repository secret."
+            exit 1
+          fi
+          export PATH="$(uv tool dir --bin):$PATH"
+          uv run python eval/run.py --artifacts ../published-entry \
+            --tasks seismic-diaphragm-shear --trials 1 --out "$RUNNER_TEMP/ple-replay" \
+            > "$RUNNER_TEMP/ple-replay.log" 2>&1 || result=$?
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          temp = Path(os.environ["RUNNER_TEMP"])
+          result_file = temp / "ple-replay" / "results.json"
+          if not result_file.is_file():
+              log = (temp / "ple-replay.log").read_text(errors="replace").lower()
+              symptoms = [word for word in ("401", "403", "gated", "no space left", "timeout", "out of memory") if word in log]
+              raise SystemExit("Replay produced no score. Diagnostic markers: " + (", ".join(symptoms) or "none"))
+          result = json.loads(result_file.read_text())
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              for row in result["tasks"]:
+                  summary.write(f"Published reference replay — {row['id']}: {row['score']:.6f}, measured={row['measured']}\n")
+              summary.write("\nThis replay grades the organizer's files. It does not call the modified harness.\n")
+          PY
+          exit "${result:-0}"
