@@ -40,6 +40,16 @@ jobs:
         run: |
           uv run python -m kit validate ../entry
           uv run python -m kit build ../entry
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: physical-engineerings-last-exam/submission-template
+          ref: 22c26a93a9e4974b16e4351faab0e860ff9fb24f
+          path: published-entry
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the organizer's published 29-task artifact package
+        working-directory: kit
+        run: uv run python -m kit artifacts ../published-entry
 
   replay:
     if: github.event_name == 'workflow_dispatch' && inputs.replay && github.ref == 'refs/heads/main'
