@@ -39,6 +39,7 @@ import pathlib
 import shutil
 import subprocess
 import tempfile
+import time
 from typing import Any
 
 import taskbridge
@@ -47,7 +48,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 # npm ci, from package-lock.json
 PI = shutil.which("pi") or str(HERE / "node_modules" / ".bin" / "pi")
 # pi's --thinking level: off, minimal, low, medium, high, xhigh or max
-THINKING = "max"
+THINKING = "off"
+MAX_AGENT_SECONDS = 15 * 60
 # stop pi this long before the deadline (less on short tasks) so its answer
 # arrives
 STOP_BEFORE_SEC = 90
@@ -61,7 +63,7 @@ COMPAT = {
     "supportsMidConvoToolChanges": False,
 }
 # A model pi's catalog does not know gets these limits; tune them for yours.
-UNKNOWN_MODEL = {"input": ["text"], "contextWindow": 128000, "maxTokens": 16384}
+UNKNOWN_MODEL = {"input": ["text"], "contextWindow": 16384, "maxTokens": 2048}
 # Modified for this entry: add one source-grounded check before completion.
 NOTE = (
     "You are working on an engineering task. Your tools act on the task's Linux"
@@ -70,7 +72,10 @@ NOTE = (
     " deliverable exactly where and in the format the instruction asks, and"
     " check what you wrote. When you are done, reply with a short summary of"
     " what you delivered and where."
-    " Before finishing, reopen the saved deliverables. Choose one requirement"
+    " Save a usable first version of the requested files early. Keep a short"
+    " checklist of required files, and spend the remaining time on the most"
+    " consequential engineering checks. Before finishing, reopen the saved"
+    " deliverables. Choose one requirement"
     " that could change the decision and trace it to the governing project file,"
     " revision and units where applicable. Independently recompute the quantity"
     " from source inputs or perform a direct check on the saved artifact. Compare"
@@ -191,6 +196,7 @@ def configure(
   settings = {
       "defaultProjectTrust": "never",
       "quietStartup": True,
+      "compaction": {"reserveTokens": 2048, "keepRecentTokens": 3072},
       "cacheWarming": "off",
       "retry": {"maxRetries": 6, "maxAgentDelayMs": 60000},
   }
@@ -274,6 +280,9 @@ async def solve(session: taskbridge.Session) -> str:
   Raises:
     RuntimeError: If Pi exits before the model produces any assistant reply.
   """
+  ceiling = time.monotonic() + MAX_AGENT_SECONDS
+  if session.deadline is None or session.deadline > ceiling:
+    session.deadline = ceiling
   with tempfile.TemporaryDirectory(
       prefix="pi-",
       dir=os.environ.get("HOME") or None,

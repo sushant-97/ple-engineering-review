@@ -13,7 +13,7 @@
 # limitations under the License.
 
 name: engineering-review
-model_api: google-cloud/claude-opus-5-5
+model_api: google-cloud/gemma-4-26b
 install: >-
   npm ci --prefix {src} --no-fund --no-audit
   && uv venv --python 3.12 /opt/harness/venv
