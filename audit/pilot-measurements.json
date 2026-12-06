@@ -1,0 +1,57 @@
+{
+  "gemma_pilot": [
+    {
+      "task": "seismic-diaphragm-shear",
+      "measured": true,
+      "elapsed_worker_sec": 997.9,
+      "score": 0.0,
+      "agent_and_verifier_sec": 814,
+      "tokens": {
+        "input": 20890,
+        "cache": 14662,
+        "output": 863
+      },
+      "dataset_commit": "9ca4de831267dd81750f958c6c6c58df6407104b",
+      "exported": true,
+      "indicators": []
+    },
+    {
+      "task": "engineers-estimate-check",
+      "measured": true,
+      "elapsed_worker_sec": 2397.9,
+      "score": 0.0,
+      "agent_and_verifier_sec": 816,
+      "tokens": {
+        "input": 49171,
+        "cache": 43636,
+        "output": 2536
+      },
+      "dataset_commit": "9ca4de831267dd81750f958c6c6c58df6407104b",
+      "exported": true
+    }
+  ],
+  "qwen_matched_seismic": [
+    {
+      "arm": "control",
+      "measured": true,
+      "score": 0,
+      "seconds": 813,
+      "input_tokens": 40389,
+      "output_tokens": 1987
+    },
+    {
+      "arm": "review",
+      "measured": true,
+      "score": 0,
+      "seconds": 813,
+      "input_tokens": 35190,
+      "output_tokens": 2023
+    }
+  ],
+  "reference_replay": {
+    "task": "seismic-diaphragm-shear",
+    "measured": true,
+    "score": 0.315966,
+    "producer": "organizer template"
+  }
+}
