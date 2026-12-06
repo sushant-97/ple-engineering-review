@@ -1,0 +1,9 @@
+{
+  "case_count": 12,
+  "force_pairs": 48,
+  "equal_force_pairs": 48,
+  "equations_checked": 2,
+  "equations_within_display_tolerance": 2,
+  "injected_equation_faults_detected": 2,
+  "paired_export_check_misses_shared_fault": true
+}
