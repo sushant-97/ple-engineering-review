@@ -1,6 +1,7 @@
 """Prepare a disposable Pi checkout for the CPU comparison on the public dev set."""
 
 import argparse
+import ast
 import pathlib
 import subprocess
 
@@ -14,11 +15,22 @@ def replace_once(path, before, after):
     path.write_text(text.replace(before, after))
 
 
-def prepare(folder):
+def prompt_assignment(path):
+    text = path.read_text()
+    matches = [node for node in ast.parse(text).body if isinstance(node, ast.Assign)
+               and any(isinstance(target, ast.Name) and target.id == "NOTE" for target in node.targets)]
+    if len(matches) != 1:
+        raise ValueError(f"Expected one NOTE assignment in {path.name}")
+    return ast.get_source_segment(text, matches[0])
+
+
+def prepare(folder, control_prompt):
     config = folder / "submission.yaml"
     replace_once(config, "model_api: google-cloud/claude-opus-5-5",
                  f"model_api: openai-compatible/{MODEL}\nmodel_base_url: https://llm.example.org/v1")
     source = folder / "harness.py"
+    if control_prompt is not None:
+        replace_once(source, prompt_assignment(source), prompt_assignment(control_prompt))
     # Both sides of the comparison use the same context, output and wall-time limits.
     replace_once(source, '"contextWindow": 128000, "maxTokens": 16384',
                  '"contextWindow": 16384, "maxTokens": 2048')
@@ -39,4 +51,7 @@ def prepare(folder):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=pathlib.Path)
-    prepare(parser.parse_args().folder)
+    parser.add_argument("--control-prompt", type=pathlib.Path,
+                        help="Use the pinned organizer prompt, holding the rest of this agent fixed.")
+    args = parser.parse_args()
+    prepare(args.folder, args.control_prompt)

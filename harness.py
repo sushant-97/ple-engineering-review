@@ -79,6 +79,37 @@ NOTE = (
     " in the form the task allows. Keep the requested output format."
 )
 
+MCP_HINT = (
+    " When the task names an application tool, call the matching MCP tool."
+    " If it is not among the visible tools, use tool_search to find it."
+    " Carry its returned data through to the requested file."
+)
+
+
+async def mcp_servers(session: taskbridge.Session, relay: taskbridge.Relay):
+  """Expose small tool catalogs directly and make larger catalogs searchable."""
+  servers = {}
+  remaining_bytes = 8192
+  for server in session.mcp_servers:
+    name, url = server.get("name"), server.get("url")
+    if not isinstance(name, str) or not isinstance(url, str):
+      continue
+    exposure = "deferred"
+    if remaining_bytes > 0:
+      try:
+        async with asyncio.timeout(5):
+          client = taskbridge.MCPClient(session, url, timeout_sec=5)
+          await client.initialize()
+          catalog = await client.list_tools()
+        size = len(json.dumps(catalog, ensure_ascii=False).encode())
+        if len(catalog) <= 8 and size <= remaining_bytes:
+          exposure = "direct"
+          remaining_bytes -= size
+      except (TimeoutError, taskbridge.MCPError, taskbridge.TaskError):
+        pass  # Pi can retry discovery when the agent searches this server.
+    servers[name] = {"url": relay.mcp_url(name), "timeout": 300, "exposure": exposure}
+  return servers
+
 
 def provider() -> tuple[str, dict[str, Any]]:
   """Returns the Pi provider name and its `models.json` entry.
@@ -136,16 +167,14 @@ def in_catalog(name: str, model: str, env: dict[str, str]) -> bool:
 
 def configure(
     agent_dir: pathlib.Path,
-    relay: taskbridge.Relay,
-    session: taskbridge.Session,
+    servers: dict[str, dict[str, Any]],
     env: dict[str, str],
 ) -> tuple[str, str]:
   """Writes Pi's model, settings, and MCP configuration files for a task.
 
   Args:
     agent_dir: Directory where Pi reads its configuration files.
-    relay: Local HTTP relay for the task container and its MCP servers.
-    session: Active task session.
+    servers: Task MCP servers and how their tools should be shown to Pi.
     env: Environment dictionary passed to Pi subprocesses.
 
   Returns:
@@ -165,11 +194,9 @@ def configure(
       "cacheWarming": "off",
       "retry": {"maxRetries": 6, "maxAgentDelayMs": 60000},
   }
+  if any(server["exposure"] == "deferred" for server in servers.values()):
+    settings["defaultTools"] = ["+tool_search"]
   (agent_dir / "settings.json").write_text(json.dumps(settings))
-  servers = {
-      s["name"]: {"url": relay.mcp_url(s["name"]), "timeout": 300}
-      for s in session.mcp_servers
-  }
   (agent_dir / "mcp.json").write_text(json.dumps({"mcpServers": servers}))
   return name, model
 
@@ -268,9 +295,8 @@ async def solve(session: taskbridge.Session) -> str:
           NODE_NO_WARNINGS="1",
           TASK_WORKDIR=session.workdir,
       )
-      name, model = await asyncio.to_thread(
-          configure, agent_dir, relay, session, env
-      )
+      servers = await mcp_servers(session, relay)
+      name, model = await asyncio.to_thread(configure, agent_dir, servers, env)
       argv = [
           PI,
           "--print",
@@ -290,7 +316,7 @@ async def solve(session: taskbridge.Session) -> str:
           "--thinking",
           THINKING,
           "--append-system-prompt",
-          NOTE.format(workdir=session.workdir),
+          NOTE.format(workdir=session.workdir) + (MCP_HINT if servers else ""),
       ]
       run = Run(session, model)
       done = await taskbridge.run_process(

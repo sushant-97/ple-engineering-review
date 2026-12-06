@@ -5,10 +5,11 @@ on:
     paths:
       - '.github/experiments/**'
       - '.github/workflows/cpu-test.yml'
+      - 'harness.py'
   workflow_dispatch:
     inputs:
       seismic:
-        description: Score the original and review agents on the public seismic task
+        description: Compare the standard and review prompts on the public seismic task
         type: boolean
         default: false
 
@@ -24,6 +25,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           path: entry
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -59,7 +61,7 @@ jobs:
         with:
           repository: physical-engineerings-last-exam/submission-template
           ref: 22c26a93a9e4974b16e4351faab0e860ff9fb24f
-          path: original-dev
+          path: published-reference
           persist-credentials: false
       - name: Score the matched agents
         if: github.event_name == 'workflow_dispatch' && inputs.seismic
@@ -68,12 +70,13 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$HF_TOKEN" || { echo 'Set the dataset-scoped HF secret first.'; exit 1; }
-          python entry/.github/experiments/local_model.py original-dev
+          git clone --quiet --no-local entry control-dev
+          python entry/.github/experiments/local_model.py control-dev --control-prompt published-reference/harness.py
           uv tool install 'harbor==0.20.0' --with websockets
           export PATH="$(uv tool dir --bin):$PATH"
           cd kit
           failed=0
-          for variant in original-dev review-dev; do
+          for variant in control-dev review-dev; do
             destination="$RUNNER_TEMP/ple-$variant"
             uv run python eval/run.py "../$variant" --tasks seismic-diaphragm-shear \
               --trials 1 --attempts 1 --no-export --out "$destination" \
