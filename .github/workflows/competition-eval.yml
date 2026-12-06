@@ -1,0 +1,149 @@
+name: Evaluate the Gemma engineering entry
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/competition-eval.yml'
+      - '.github/competition/**'
+  workflow_dispatch:
+    inputs:
+      run_set:
+        description: Development tasks or final submission check
+        type: choice
+        default: pilots
+        options: [pilots, pilot, rubric-pilot, full, structural, civil, electrical, mechanical, final-check]
+
+permissions:
+  contents: read
+
+jobs:
+  qualify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      candidate_sha: ${{ steps.selection.outputs.candidate_sha }}
+      batches: ${{ steps.selection.outputs.batches }}
+      evaluate: ${{ steps.selection.outputs.evaluate }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: driver
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: gemma-entry
+          path: candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: google-research/ple
+          ref: 5cf736f8b6e6f28eea71cae52de0c3bedaa88fa2
+          path: kit
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          enable-cache: false
+      - name: Record the exact harness revision and select tasks
+        id: selection
+        env:
+          RUN_SET: ${{ inputs.run_set || 'pilots' }}
+        run: |
+          echo "candidate_sha=$(git -C candidate rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          python - <<'PY'
+          import json, os
+          groups = ["structural", "civil", "electrical", "mechanical"]
+          pilots = ["pilot", "rubric-pilot"]
+          selected = os.environ["RUN_SET"]
+          if selected == "pilots":
+              batches = pilots
+          elif selected == "full":
+              batches = groups
+          elif selected == "final-check":
+              batches = []
+          elif selected in groups + pilots:
+              batches = [selected]
+          else:
+              raise ValueError("Unknown batch selection")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as dest:
+              print("batches=" + json.dumps(batches), file=dest)
+              print("evaluate=" + str(bool(batches)).lower(), file=dest)
+          PY
+      - name: Start the pinned CPU model
+        run: bash driver/.github/competition/start-gemma.sh
+      - name: Check the candidate with the real Gemma endpoint
+        working-directory: kit
+        env:
+          RUN_SET: ${{ inputs.run_set || 'pilots' }}
+        run: |
+          uv run python -m kit check ../candidate --env-file "$RUNNER_TEMP/ple-gemma/local.env" \
+            --work "$RUNNER_TEMP/ple-check" || check_status=$?
+          python - <<'PY'
+          import json, os, pathlib
+          report = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "ple-check/check.json").read_text())
+          stages = {stage["name"]: stage["status"] for stage in report["stages"]}
+          print("Official kit stages", stages)
+          for required in ("listen", "model", "smoke", "mcp"):
+              if stages.get(required) != "pass":
+                  raise SystemExit("Missing successful stage " + required)
+          if os.environ["RUN_SET"] == "final-check" and report.get("ready") is not True:
+              raise SystemExit("The official kit did not mark this commit ready for submission.")
+          PY
+
+  score:
+    needs: qualify
+    if: needs.qualify.outputs.evaluate == 'true'
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        batch: ${{ fromJSON(needs.qualify.outputs.batches) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: driver
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ needs.qualify.outputs.candidate_sha }}
+          path: candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: google-research/ple
+          ref: 5cf736f8b6e6f28eea71cae52de0c3bedaa88fa2
+          path: kit
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          enable-cache: false
+      - name: Install the evaluator's trial runner
+        run: |
+          uv tool install 'harbor==0.20.0' --with websockets
+          uv tool dir --bin >> "$GITHUB_PATH"
+      - name: Start the pinned CPU model
+        run: bash driver/.github/competition/start-gemma.sh
+      - name: Measure tasks with the official evaluator
+        working-directory: kit
+        env:
+          HF_TOKEN: ${{ secrets.PLE_HF_TOKEN }}
+          BATCH: ${{ matrix.batch }}
+        run: |
+          test -n "$HF_TOKEN"
+          uv run python ../driver/.github/competition/score_batch.py "$BATCH"
+      - name: Encrypt the official exports for review
+        id: pack
+        if: ${{ !cancelled() }}
+        run: bash driver/.github/competition/package.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        with:
+          name: gemma-${{ matrix.batch }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ple-review.cms
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
